@@ -87,6 +87,6 @@ scripts/configure-gitops.sh              # preenche ACCOUNT_ID, fila SQS e roles
 kubectl apply -f argocd/applications-primary.yaml    # única aplicação manual; o resto é GitOps
 # DR: bootstrap-cluster.sh dr  +  kubectl apply -f argocd/applications-dr.yaml
 ```
-O pipeline de cada app (repos `*-service-hackhaton`) publica a imagem no ECR e commita a nova tag em `charts/<svc>/values.yaml` (secret `GITOPS_TOKEN`).
+Os repos `*-service-hackhaton` são cópias do código original; Dockerfile e pipeline (build → ECR → commit da tag em `charts/<svc>/values.yaml`) ficam com outro membro do grupo. O role OIDC do CI já é criado pelo Terraform (`github_ci_role_arn`).
 Dashboard SRE: Grafana → *SRE — SLOs do donation-service (Error Budget)*. Rightsizing: [docs/RIGHTSIZING.md](docs/RIGHTSIZING.md).
 APM (Datadog/New Relic) e AIOps (Watchdog/Applied Intelligence): a instalação do agente depende de chave do APM e ficou fora desta entrega.
