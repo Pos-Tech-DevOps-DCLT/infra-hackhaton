@@ -1,6 +1,6 @@
 # FinOps — Forecast mensal (estimativa)
 
-> Estimativa com preços on-demand us-east-1/us-west-2 (730 h/mês). **Validar** com AWS Pricing Calculator / Cost Explorer após o primeiro mês; os valores reais variam.
+> Estimativa com preços on-demand us-east-2/us-west-2 (730 h/mês). **Validar** com AWS Pricing Calculator / Cost Explorer após o primeiro mês; os valores reais variam.
 
 | Item | Primária | DR standby |
 |---|---:|---:|

@@ -1,5 +1,5 @@
 # cp terraform.tfvars.example terraform.tfvars
-aws_region = "us-east-1"
+aws_region = "us-east-2"
 dr_region  = "us-west-2"
 enable_dr  = true # false = destrói o standby (economia); true = sobe o espelho
 
@@ -19,6 +19,6 @@ budget_monthly_limit_usd = 600
 # dns_failover = {
 #   zone_id          = "Z123456789"
 #   record_name      = "api.solidarytech.org"
-#   primary_endpoint = "xxxx.elb.us-east-1.amazonaws.com"
+#   primary_endpoint = "xxxx.elb.us-east-2.amazonaws.com"
 #   dr_endpoint      = "yyyy.elb.us-west-2.amazonaws.com"
 # }

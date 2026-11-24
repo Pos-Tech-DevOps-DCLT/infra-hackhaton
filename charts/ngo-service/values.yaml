@@ -2,7 +2,7 @@ namespace: ngo-service
 containerPort: 8081
 replicaCount: 2
 image:
-  repository: ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/solidarytech-prod/ngo-service
+  repository: ACCOUNT_ID.dkr.ecr.us-east-2.amazonaws.com/solidarytech-prod/ngo-service
   tag: "latest"   # atualizado pelo pipeline do repo ngo-service-hackhaton
   pullPolicy: IfNotPresent
 config: {}        # ngo-service só precisa de DATABASE_URL (vem do ExternalSecret)

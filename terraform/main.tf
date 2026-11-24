@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════════════════
-#  DR Ativo-Passivo (Warm Standby): us-east-1 (ativo)  →  us-west-2 (standby)
+#  DR Ativo-Passivo (Warm Standby): us-east-2 (ativo)  →  us-west-2 (standby)
 #  Dados replicados continuamente: RDS (read replica), DynamoDB (global table),
 #  Secrets Manager (replica) e ECR (replicação de imagens).
 #  Estado do cluster: GitOps (ArgoCD relê o Git no cluster DR).

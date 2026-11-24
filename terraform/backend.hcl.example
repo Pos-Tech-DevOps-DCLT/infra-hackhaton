@@ -1,6 +1,6 @@
 # cp backend.hcl.example backend.hcl  (preencher com o output do bootstrap)
 bucket       = "solidarytech-tfstate-<ACCOUNT_ID>"
 key          = "infra-hackhaton/terraform.tfstate"
-region       = "us-east-1"
+region       = "us-east-2"
 encrypt      = true
 use_lockfile = true # lock nativo do S3 (sem tabela DynamoDB)

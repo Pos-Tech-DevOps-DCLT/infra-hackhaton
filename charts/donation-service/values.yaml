@@ -2,11 +2,11 @@ namespace: donation-service
 containerPort: 8082
 replicaCount: 2
 image:
-  repository: ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/solidarytech-prod/donation-service
+  repository: ACCOUNT_ID.dkr.ecr.us-east-2.amazonaws.com/solidarytech-prod/donation-service
   tag: "latest"   # atualizado pelo pipeline do repo donation-service-hackhaton
   pullPolicy: IfNotPresent
 config:
-  AWS_REGION: us-east-1
+  AWS_REGION: us-east-2
   AWS_SQS_URL: SQS_QUEUE_URL
 otel:
   endpoint: "http://otel-collector.monitoring.svc.cluster.local:4318"

@@ -1,10 +1,10 @@
 # infra-hackhaton — SolidaryTech (Hackathon Fase 5)
 
-Infraestrutura como código (Terraform / AWS) dos microsserviços **ngo-service**, **donation-service** (hot path) e **volunteer-service**, com **DR Ativo-Passivo (Warm Standby)** `us-east-1 → us-west-2`.
+Infraestrutura como código (Terraform / AWS) dos microsserviços **ngo-service**, **donation-service** (hot path) e **volunteer-service**, com **DR Ativo-Passivo (Warm Standby)** `us-east-2 → us-west-2`.
 
 ## O que é criado
 
-| Recurso | Primária (us-east-1) | DR standby (us-west-2) |
+| Recurso | Primária (us-east-2) | DR standby (us-west-2) |
 |---|---|---|
 | VPC + subnets + NAT (1) + endpoints S3/DynamoDB | ✅ | ✅ |
 | EKS 1.35 (nós `t3.large`) + add-ons + EBS CSI | 2 nós (2–5) | 1 nó (1–5), escala no failover |

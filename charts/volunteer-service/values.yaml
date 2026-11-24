@@ -2,11 +2,11 @@ namespace: volunteer-service
 containerPort: 8083
 replicaCount: 2
 image:
-  repository: ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/solidarytech-prod/volunteer-service
+  repository: ACCOUNT_ID.dkr.ecr.us-east-2.amazonaws.com/solidarytech-prod/volunteer-service
   tag: "latest"   # atualizado pelo pipeline do repo volunteer-service-hackhaton
   pullPolicy: IfNotPresent
 config:
-  AWS_REGION: us-east-1
+  AWS_REGION: us-east-2
   AWS_DYNAMODB_TABLE: SolidaryTechVolunteers
 otel:
   endpoint: "http://otel-collector.monitoring.svc.cluster.local:4318"
