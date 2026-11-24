@@ -1,0 +1,24 @@
+# cp terraform.tfvars.example terraform.tfvars
+aws_region = "us-east-1"
+dr_region  = "us-west-2"
+enable_dr  = true # false = destrói o standby (economia); true = sobe o espelho
+
+budget_alert_emails      = ["voce@exemplo.com"]
+budget_monthly_limit_usd = 600
+
+# Cluster-admin para os colegas (além de quem roda o apply)
+# eks_admin_principal_arns = ["arn:aws:iam::<ACCOUNT_ID>:user/colega"]
+
+# Restrinja a API do EKS ao seu IP/VPN
+# eks_public_access_cidrs = ["203.0.113.10/32"]
+
+# Conta já tem o OIDC provider do GitHub? -> false
+# create_github_oidc_provider = false
+
+# Após instalar o ingress-nginx nos 2 clusters:
+# dns_failover = {
+#   zone_id          = "Z123456789"
+#   record_name      = "api.solidarytech.org"
+#   primary_endpoint = "xxxx.elb.us-east-1.amazonaws.com"
+#   dr_endpoint      = "yyyy.elb.us-west-2.amazonaws.com"
+# }

@@ -1,0 +1,9 @@
+# Override da região de DR (us-west-2)
+image:
+  repository: ACCOUNT_ID.dkr.ecr.us-west-2.amazonaws.com/solidarytech-prod/volunteer-service
+config:
+  AWS_REGION: us-west-2
+serviceAccount:
+  annotations:
+    eks.amazonaws.com/role-arn: VOLUNTEER_ROLE_ARN_DR
+autoscaling: { enabled: true, minReplicas: 1, maxReplicas: 4, targetCPU: 70 }

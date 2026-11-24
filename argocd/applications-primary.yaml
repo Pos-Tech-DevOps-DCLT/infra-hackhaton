@@ -1,0 +1,138 @@
+# Aplicar UMA vez no cluster PRIMÁRIO:  kubectl apply -f argocd/applications-primary.yaml
+# Depois disso, tudo é GitOps: mudou o Git -> ArgoCD sincroniza (sem kubectl apply manual).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: infrastructure, namespace: argocd }
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Pos-Tech-DevOps-DCLT/infra-hackhaton.git
+    targetRevision: main
+    path: charts/infrastructure
+  destination: { server: https://kubernetes.default.svc, namespace: default }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 5m } }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: ngo-service, namespace: argocd }
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Pos-Tech-DevOps-DCLT/infra-hackhaton.git
+    targetRevision: main
+    path: charts/ngo-service
+    helm: { valueFiles: [values.yaml] }
+  destination: { server: https://kubernetes.default.svc, namespace: ngo-service }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+    retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 5m } }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: donation-service, namespace: argocd }
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Pos-Tech-DevOps-DCLT/infra-hackhaton.git
+    targetRevision: main
+    path: charts/donation-service
+    helm: { valueFiles: [values.yaml] }
+  destination: { server: https://kubernetes.default.svc, namespace: donation-service }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+    retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 5m } }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: volunteer-service, namespace: argocd }
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Pos-Tech-DevOps-DCLT/infra-hackhaton.git
+    targetRevision: main
+    path: charts/volunteer-service
+    helm: { valueFiles: [values.yaml] }
+  destination: { server: https://kubernetes.default.svc, namespace: volunteer-service }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+    retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 5m } }
+---
+# Observabilidade: Prometheus + Grafana (kube-prometheus-stack) e Loki
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: kube-prometheus-stack, namespace: argocd }
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: "*"
+    helm:
+      values: |
+        prometheus:
+          prometheusSpec:
+            retention: 7d
+            serviceMonitorSelectorNilUsesHelmValues: false
+            podMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  storageClassName: gp2
+                  accessModes: [ReadWriteOnce]
+                  resources: { requests: { storage: 20Gi } }
+            resources:
+              requests: { cpu: 200m, memory: 700Mi }
+              limits: { memory: 1500Mi }
+        grafana:
+          sidecar: { dashboards: { enabled: true, label: grafana_dashboard } }
+          additionalDataSources:
+            - name: Loki
+              type: loki
+              url: http://loki.monitoring.svc.cluster.local:3100
+        alertmanager:
+          alertmanagerSpec: { resources: { requests: { cpu: 10m, memory: 64Mi } } }
+  destination: { server: https://kubernetes.default.svc, namespace: monitoring }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: loki, namespace: argocd }
+spec:
+  project: default
+  source:
+    repoURL: https://grafana.github.io/helm-charts
+    chart: loki-stack
+    targetRevision: "*"
+    helm:
+      values: |
+        loki:
+          persistence: { enabled: true, size: 10Gi }
+        promtail: { enabled: true }
+        grafana: { enabled: false }
+  destination: { server: https://kubernetes.default.svc, namespace: monitoring }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: observability-extras, namespace: argocd }
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Pos-Tech-DevOps-DCLT/infra-hackhaton.git
+    targetRevision: main
+    path: charts/observability-extras
+  destination: { server: https://kubernetes.default.svc, namespace: monitoring }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]
+    retry: { limit: 10, backoff: { duration: 30s, factor: 2, maxDuration: 10m } }

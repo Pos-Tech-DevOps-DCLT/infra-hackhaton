@@ -1,0 +1,6 @@
+slo:
+  service: donation-service     # label "service" nas métricas do ingress-nginx
+  namespace: donation-service
+  availabilityTarget: 0.999     # SLO 1: 99,9% das requisições sem 5xx (30d)
+  latencyTarget: 0.99           # SLO 2: 99% das requisições < latencyThreshold (30d)
+  latencyThresholdSeconds: 0.5

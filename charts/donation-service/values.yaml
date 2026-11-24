@@ -1,0 +1,28 @@
+namespace: donation-service
+containerPort: 8082
+replicaCount: 2
+image:
+  repository: ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/solidarytech-prod/donation-service
+  tag: "latest"   # atualizado pelo pipeline do repo donation-service-hackhaton
+  pullPolicy: IfNotPresent
+config:
+  AWS_REGION: us-east-1
+  AWS_SQS_URL: SQS_QUEUE_URL
+otel:
+  endpoint: "http://otel-collector.monitoring.svc.cluster.local:4318"
+serviceAccount:   # IRSA: role donation_service_role_arn (SQS SendMessage)
+  annotations:
+    eks.amazonaws.com/role-arn: DONATION_ROLE_ARN
+externalSecret:
+  enabled: true
+  secretName: solidarytech/rds/postgres
+  property: donation_database_url
+resources:        # Rightsizing: binário Go, hot path com folga de CPU para picos
+  requests: { cpu: 100m, memory: 64Mi }
+  limits: { cpu: 500m, memory: 192Mi }
+autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 10, targetCPU: 60 }
+pdbMinAvailable: 1
+ingress:
+  enabled: true
+  path: /donations
+  healthPath: /donation-health

@@ -1,0 +1,74 @@
+{{- $svc := .Values.slo.service }}
+{{- $sel := printf `exported_namespace="%s",service="%s"` .Values.slo.namespace $svc }}
+# SLIs, Error Budget e alertas de burn-rate (Google SRE Workbook) do donation-service.
+# Metric source: ingress-nginx (rota /donations).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: donation-service-slo
+  namespace: monitoring
+  labels: { release: kube-prometheus-stack }
+spec:
+  groups:
+    - name: donation-slo-sli
+      interval: 30s
+      rules:
+        # ── SLI 1: Disponibilidade (taxa de erro 5xx) ──
+        {{- range $w := list "5m" "30m" "1h" "6h" "1d" "30d" }}
+        - record: sli:donation:error_ratio_{{ $w }}
+          expr: |
+            (sum(rate(nginx_ingress_controller_requests{ {{ $sel }},status=~"5.." }[{{ $w }}])) or vector(0))
+            /
+            sum(rate(nginx_ingress_controller_requests{ {{ $sel }} }[{{ $w }}]))
+        {{- end }}
+        # ── SLI 2: Latência (fração de requisições acima do limite) ──
+        {{- range $w := list "5m" "1h" "30d" }}
+        - record: sli:donation:slow_ratio_{{ $w }}
+          expr: |
+            1 - (
+              sum(rate(nginx_ingress_controller_request_duration_seconds_bucket{ {{ $sel }},le="{{ $.Values.slo.latencyThresholdSeconds }}" }[{{ $w }}]))
+              /
+              sum(rate(nginx_ingress_controller_request_duration_seconds_count{ {{ $sel }} }[{{ $w }}]))
+            )
+        {{- end }}
+        - record: sli:donation:latency_p99_5m
+          expr: |
+            histogram_quantile(0.99, sum by (le) (rate(nginx_ingress_controller_request_duration_seconds_bucket{ {{ $sel }} }[5m])))
+        - record: sli:donation:rps_5m
+          expr: sum(rate(nginx_ingress_controller_requests{ {{ $sel }} }[5m]))
+        # ── Error budget restante (1 = intacto, 0 = esgotado, <0 = estourado) ──
+        - record: slo:donation:error_budget_remaining:availability
+          expr: 1 - (sli:donation:error_ratio_30d / (1 - {{ .Values.slo.availabilityTarget }}))
+        - record: slo:donation:error_budget_remaining:latency
+          expr: 1 - (sli:donation:slow_ratio_30d / (1 - {{ .Values.slo.latencyTarget }}))
+    - name: donation-slo-alerts
+      rules:
+        - alert: DonationErrorBudgetFastBurn
+          expr: |
+            sli:donation:error_ratio_1h > (14.4 * (1 - {{ .Values.slo.availabilityTarget }}))
+            and sli:donation:error_ratio_5m > (14.4 * (1 - {{ .Values.slo.availabilityTarget }}))
+          for: 2m
+          labels: { severity: critical, service: donation-service }
+          annotations:
+            summary: "donation-service consome o error budget 14x mais rápido (esgota em ~2 dias)"
+            runbook: "docs/DR-RUNBOOK.md — avaliar rollback (ArgoCD) / failover"
+        - alert: DonationErrorBudgetSlowBurn
+          expr: |
+            sli:donation:error_ratio_6h > (6 * (1 - {{ .Values.slo.availabilityTarget }}))
+            and sli:donation:error_ratio_30m > (6 * (1 - {{ .Values.slo.availabilityTarget }}))
+          for: 15m
+          labels: { severity: warning, service: donation-service }
+          annotations:
+            summary: "donation-service consome o error budget 6x mais rápido"
+        - alert: DonationLatencySLOBreach
+          expr: sli:donation:slow_ratio_1h > (6 * (1 - {{ .Values.slo.latencyTarget }}))
+          for: 10m
+          labels: { severity: warning, service: donation-service }
+          annotations:
+            summary: "Mais de 6% das doações acima de {{ .Values.slo.latencyThresholdSeconds }}s"
+        - alert: DonationServiceDown
+          expr: sum(kube_deployment_status_replicas_available{namespace="{{ .Values.slo.namespace }}",deployment="donation-service"}) < 1
+          for: 1m
+          labels: { severity: critical, service: donation-service }
+          annotations:
+            summary: "Nenhuma réplica do donation-service disponível"

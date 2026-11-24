@@ -1,0 +1,5 @@
+apiVersion: v2
+name: observability-extras
+description: SLOs/SLIs do donation-service (regras Prometheus), PodMonitor do ingress e dashboard SRE
+type: application
+version: 0.1.0

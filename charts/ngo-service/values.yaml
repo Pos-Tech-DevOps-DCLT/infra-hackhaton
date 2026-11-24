@@ -1,0 +1,25 @@
+namespace: ngo-service
+containerPort: 8081
+replicaCount: 2
+image:
+  repository: ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/solidarytech-prod/ngo-service
+  tag: "latest"   # atualizado pelo pipeline do repo ngo-service-hackhaton
+  pullPolicy: IfNotPresent
+config: {}        # ngo-service só precisa de DATABASE_URL (vem do ExternalSecret)
+otel:
+  endpoint: "http://otel-collector.monitoring.svc.cluster.local:4318"
+serviceAccount:
+  annotations: {}  # sem acesso AWS -> sem role IRSA
+externalSecret:
+  enabled: true
+  secretName: solidarytech/rds/postgres
+  property: ngo_database_url
+resources:        # Rightsizing: serviço leve (Flask + gunicorn)
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { cpu: 300m, memory: 256Mi }
+autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 4, targetCPU: 70 }
+pdbMinAvailable: 1
+ingress:
+  enabled: true
+  path: /ngos
+  healthPath: /ngo-health

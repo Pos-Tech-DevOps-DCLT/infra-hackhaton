@@ -1,0 +1,35 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Chart.Name }}
+  namespace: {{ .Values.namespace }}
+  labels: {{- include "svc.labels" . | nindent 4 }}
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: {{ .Values.ingress.path }}
+            pathType: Prefix
+            backend:
+              service: { name: {{ .Chart.Name }}, port: { number: {{ .Values.containerPort }} } }
+---
+# Rota dedicada de health (usada pelo health check do Route 53 / probes externas).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Chart.Name }}-health
+  namespace: {{ .Values.namespace }}
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /health
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: {{ .Values.ingress.healthPath }}
+            pathType: Exact
+            backend:
+              service: { name: {{ .Chart.Name }}, port: { number: {{ .Values.containerPort }} } }
+{{- end }}

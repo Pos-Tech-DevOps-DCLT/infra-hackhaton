@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dashboard-sre-slo
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  sre-slo-donation.json: |-
+{{ .Files.Get "files/sre-slo-dashboard.json" | indent 4 }}

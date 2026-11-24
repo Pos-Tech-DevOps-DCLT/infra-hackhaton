@@ -1,0 +1,14 @@
+output "vpc_id" { value = module.vpc.vpc_id }
+output "private_subnet_ids" { value = module.vpc.private_subnet_ids }
+output "public_subnet_ids" { value = module.vpc.public_subnet_ids }
+output "cluster_name" { value = module.eks.cluster_name }
+output "cluster_endpoint" { value = module.eks.cluster_endpoint }
+output "cluster_security_group_id" { value = module.eks.cluster_security_group_id }
+output "node_group_name" { value = module.eks.node_group_name }
+output "cluster_autoscaler_role_arn" { value = module.eks.cluster_autoscaler_role_arn }
+output "sqs_queue_url" { value = module.sqs.queue_url }
+output "sqs_queue_arn" { value = module.sqs.queue_arn }
+output "sqs_dlq_url" { value = module.sqs.dlq_url }
+output "donation_service_role_arn" { value = module.irsa.donation_service_role_arn }
+output "volunteer_service_role_arn" { value = module.irsa.volunteer_service_role_arn }
+output "external_secrets_role_arn" { value = module.irsa.external_secrets_role_arn }

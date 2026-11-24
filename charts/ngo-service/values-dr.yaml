@@ -1,0 +1,6 @@
+# Override da região de DR (us-west-2)
+image:
+  repository: ACCOUNT_ID.dkr.ecr.us-west-2.amazonaws.com/solidarytech-prod/ngo-service
+externalSecret:
+  property: ngo_database_url_dr   # aponta para a read replica (promovida no failover)
+autoscaling: { enabled: true, minReplicas: 1, maxReplicas: 4, targetCPU: 70 }

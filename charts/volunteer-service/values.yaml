@@ -1,0 +1,26 @@
+namespace: volunteer-service
+containerPort: 8083
+replicaCount: 2
+image:
+  repository: ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/solidarytech-prod/volunteer-service
+  tag: "latest"   # atualizado pelo pipeline do repo volunteer-service-hackhaton
+  pullPolicy: IfNotPresent
+config:
+  AWS_REGION: us-east-1
+  AWS_DYNAMODB_TABLE: SolidaryTechVolunteers
+otel:
+  endpoint: "http://otel-collector.monitoring.svc.cluster.local:4318"
+serviceAccount:   # IRSA: role volunteer_service_role_arn (DynamoDB)
+  annotations:
+    eks.amazonaws.com/role-arn: VOLUNTEER_ROLE_ARN
+externalSecret:
+  enabled: false  # sem PostgreSQL
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { cpu: 300m, memory: 256Mi }
+autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 4, targetCPU: 70 }
+pdbMinAvailable: 1
+ingress:
+  enabled: true
+  path: /volunteers
+  healthPath: /volunteer-health

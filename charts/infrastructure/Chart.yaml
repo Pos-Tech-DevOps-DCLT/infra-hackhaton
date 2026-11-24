@@ -1,0 +1,5 @@
+apiVersion: v2
+name: infrastructure
+description: Recursos compartilhados do cluster (ClusterSecretStore do External Secrets)
+type: application
+version: 0.1.0

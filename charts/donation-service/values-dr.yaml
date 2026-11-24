@@ -1,0 +1,12 @@
+# Override da região de DR (us-west-2)
+image:
+  repository: ACCOUNT_ID.dkr.ecr.us-west-2.amazonaws.com/solidarytech-prod/donation-service
+config:
+  AWS_REGION: us-west-2
+  AWS_SQS_URL: SQS_QUEUE_URL_DR
+serviceAccount:
+  annotations:
+    eks.amazonaws.com/role-arn: DONATION_ROLE_ARN_DR
+externalSecret:
+  property: donation_database_url_dr
+autoscaling: { enabled: true, minReplicas: 1, maxReplicas: 10, targetCPU: 60 }
