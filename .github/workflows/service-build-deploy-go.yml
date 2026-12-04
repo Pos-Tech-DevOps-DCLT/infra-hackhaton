@@ -1,0 +1,571 @@
+name: service-build-deploy-go
+
+# Reusable CI/CD for the Go services (donation-service).
+#
+#   1 · Testes (go test) ─────────┐
+#   2 · Lint (gofmt/vet/gocyclo) ─┤  (all in parallel)
+#   3 · SCA (Trivy + govulncheck) ┤
+#   4 · SAST (gosec) ─────────────┘
+#            ▼
+#   5 · Build + scan da imagem (Trivy) + push ECR
+#            ▼
+#   6 · Bump da tag em charts/<svc>/values.yaml (ArgoCD)
+#
+# Every job writes its result to the run's Job Summary.
+# Third-party actions with access to the code are pinned by commit SHA:
+# trivy-action tags were hijacked in March 2026 (CVE-2026-33634).
+# Go tools are installed with `go install <module>@<version>`, pinned.
+
+on:
+  workflow_call:
+    inputs:
+      service-name:
+        description: Service name, used for the ECR repo and charts/<service-name> (e.g. donation-service)
+        required: true
+        type: string
+      dockerfile:
+        description: Path of the Dockerfile inside infra-hackhaton
+        required: false
+        type: string
+        default: templates/Docker/go/Dockerfile
+      infra-ref:
+        description: infra-hackhaton ref to read the Dockerfile and CI scripts from
+        required: false
+        type: string
+        default: main
+      build-args:
+        description: Extra build args, one KEY=VALUE per line (e.g. PORT=8082)
+        required: false
+        type: string
+        default: ""
+      deploy:
+        description: true = push to ECR and update the Helm values; false = build only (PRs)
+        required: false
+        type: boolean
+        default: false
+      aws-region:
+        required: false
+        type: string
+        default: us-east-2
+      ecr-prefix:
+        description: ECR namespace (<project_name>-<environment> in Terraform)
+        required: false
+        type: string
+        default: solidarytech-prod
+      # ---- Quality / security gates ----
+      go-version:
+        description: Go toolchain for CI (keep in sync with GO_VERSION of the Dockerfile)
+        required: false
+        type: string
+        default: "1.27"
+      require-tests:
+        description: true = fail when the repo has no *_test.go; false = warn only
+        required: false
+        type: boolean
+        default: false
+      trivy-fail-on:
+        description: Severities that block the pipeline (fixable CVEs and exposed secrets)
+        required: false
+        type: string
+        default: CRITICAL,HIGH
+      fail-on-vulnerabilities:
+        description: false = Trivy, govulncheck and gosec only report, never block
+        required: false
+        type: boolean
+        default: true
+      sast-fail-on:
+        description: gosec severity that blocks the pipeline (LOW | MEDIUM | HIGH)
+        required: false
+        type: string
+        default: HIGH
+      sast-min-confidence:
+        description: Only gosec findings with at least this confidence block (LOW | MEDIUM | HIGH)
+        required: false
+        type: string
+        default: MEDIUM
+    secrets:
+      aws-role-arn:
+        description: OIDC role ARN (terraform output github_ci_role_arn). Required when deploy=true.
+        required: false
+      infra-token:
+        description: Token with contents:write on infra-hackhaton. Required when deploy=true.
+        required: false
+    outputs:
+      image:
+        description: Image that was pushed (registry/repo:sha)
+        value: ${{ jobs.build.outputs.image }}
+
+env:
+  GOTESTSUM_VERSION: v1.13.0
+  GOCYCLO_VERSION: v0.6.0
+  GOVULNCHECK_VERSION: v1.10.0
+  GOSEC_VERSION: v2.30.0
+
+jobs:
+  # ══════════════════════════════════════════════════════════════
+  # JOB 1 — Testes unitários + cobertura (go test -race)
+  # ══════════════════════════════════════════════════════════════
+  test:
+    name: 🧪 1 · Testes unitários
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout service repo
+        uses: actions/checkout@v4
+
+      - name: Configurar Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ inputs.go-version }}
+          cache-dependency-path: go.mod
+
+      - name: Resolver dependências
+        run: |
+          if [ ! -f go.sum ]; then
+            echo "::warning title=go.sum ausente::Rode 'go mod tidy' e versione o go.sum (builds reprodutíveis e SCA mais preciso)."
+            go mod tidy
+          fi
+          go mod download
+
+      - name: Executar testes com cobertura
+        id: tests
+        env:
+          REQUIRE_TESTS: ${{ inputs.require-tests }}
+        run: |
+          if ! find . -name '*_test.go' -not -path './vendor/*' | grep -q .; then
+            echo "status=none" >> "$GITHUB_OUTPUT"
+            if [ "$REQUIRE_TESTS" = "true" ]; then
+              echo "::error title=Sem testes::Nenhum *_test.go encontrado e require-tests=true."; exit 1
+            fi
+            echo "::warning title=Sem testes::Nenhum *_test.go encontrado em ${{ github.repository }}."
+            exit 0
+          fi
+          go install "gotest.tools/gotestsum@${GOTESTSUM_VERSION}"
+          set +e
+          gotestsum --format testname --junitfile test-results.xml -- \
+            -race -covermode=atomic -coverprofile=coverage.out ./...
+          rc=$?
+          set -e
+          if [ -s coverage.out ]; then
+            PCT=$(go tool cover -func=coverage.out | awk '/^total:/ {print $3}')
+            echo "coverage=$PCT" >> "$GITHUB_OUTPUT"
+            go tool cover -html=coverage.out -o coverage.html
+            echo "Cobertura total: $PCT"
+          fi
+          echo "status=$([ $rc -eq 0 ] && echo passed || echo failed)" >> "$GITHUB_OUTPUT"
+          exit $rc
+
+      - name: Checkout CI scripts (infra-hackhaton)
+        if: always()
+        uses: actions/checkout@v4
+        with:
+          repository: Pos-Tech-DevOps-DCLT/infra-hackhaton
+          ref: ${{ inputs.infra-ref }}
+          path: .infra
+          sparse-checkout: templates/ci
+
+      - name: Publicar resultados no Job Summary
+        if: always() && steps.tests.outputs.status != ''
+        run: |
+          python3 .infra/templates/ci/test_summary.py \
+            --status "${{ steps.tests.outputs.status }}" \
+            --junit test-results.xml \
+            --percent "${{ steps.tests.outputs.coverage }}"
+
+      - name: Publicar artefatos de teste
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ inputs.service-name }}-test-reports
+          path: |
+            test-results.xml
+            coverage.out
+            coverage.html
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # ══════════════════════════════════════════════════════════════
+  # JOB 2 — Lint / Análise estática (gofmt, go vet, gocyclo) — não bloqueia
+  # ══════════════════════════════════════════════════════════════
+  lint:
+    name: 🔍 2 · Lint / Análise estática
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ inputs.go-version }}
+          cache-dependency-path: go.mod
+
+      - name: Resolver dependências
+        run: |
+          [ -f go.sum ] || go mod tidy
+          go mod download
+
+      - name: gofmt + go vet → Job Summary
+        run: |
+          UNFORMATTED=$(gofmt -l . | grep -v '^vendor/' || true)
+          VET=$(go vet ./... 2>&1) && VET_RC=0 || VET_RC=$?
+          {
+            echo "## 🔍 Lint — gofmt / go vet"
+            echo ""
+            echo "| Verificação | Resultado |"
+            echo "|:---|:---|"
+            if [ -z "$UNFORMATTED" ]; then
+              echo "| gofmt | ✅ todos os arquivos formatados |"
+            else
+              echo "| gofmt | ⚠️ $(echo "$UNFORMATTED" | wc -l) arquivo(s) fora do padrão — rode \`gofmt -w .\` |"
+            fi
+            if [ "$VET_RC" -eq 0 ]; then
+              echo "| go vet | ✅ nenhum problema |"
+            else
+              echo "| go vet | ⚠️ $(echo "$VET" | grep -cE '\.go:[0-9]+') problema(s) — não bloqueia a pipeline |"
+            fi
+            echo ""
+            if [ -n "$UNFORMATTED$VET" ]; then
+              echo "<details><summary>📄 Ver detalhes</summary>"
+              echo ""
+              echo '```'
+              [ -n "$UNFORMATTED" ] && echo "gofmt:" && echo "$UNFORMATTED"
+              [ -n "$VET" ] && echo "go vet:" && echo "$VET"
+              echo '```'
+              echo ""
+              echo "</details>"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$UNFORMATTED"; echo "$VET"
+
+      - name: Complexidade ciclomática (gocyclo) → Job Summary
+        run: |
+          go install "github.com/fzipp/gocyclo/cmd/gocyclo@${GOCYCLO_VERSION}"
+          {
+            echo "## 🔬 Complexidade ciclomática (top 10)"
+            echo ""
+            echo "| Função | Arquivo | Score |"
+            echo "|--------|---------|-------|"
+            # gocyclo line: <score> <package> <function> <file:line:col>
+            gocyclo -top 10 -ignore '_test.go$|^vendor/' . | while read -r SCORE PKG FUNC POS; do
+              if   [ "$SCORE" -ge 10 ]; then ICON="🔴"
+              elif [ "$SCORE" -ge 5 ];  then ICON="🟡"
+              else ICON="🟢"; fi
+              echo "| \`$FUNC\` | \`${POS%:*}\` | $ICON $SCORE |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          gocyclo -avg -ignore '_test.go$|^vendor/' . | tail -1
+
+  # ══════════════════════════════════════════════════════════════
+  # JOB 3 — SCA: Trivy fs (deps, secrets, misconfig) + govulncheck
+  # ══════════════════════════════════════════════════════════════
+  sca:
+    name: 🛡️ 3 · SCA (Trivy + govulncheck)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout service repo
+        uses: actions/checkout@v4
+
+      - name: Checkout CI scripts (infra-hackhaton)
+        uses: actions/checkout@v4
+        with:
+          repository: Pos-Tech-DevOps-DCLT/infra-hackhaton
+          ref: ${{ inputs.infra-ref }}
+          path: .infra
+          sparse-checkout: templates/ci
+
+      - name: Configurar Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ inputs.go-version }}
+          cache-dependency-path: go.mod
+
+      # Trivy reads go.sum for exact versions; generate it if it is not committed
+      - name: Resolver dependências
+        run: |
+          [ -f go.sum ] || go mod tidy
+          go mod download
+
+      - name: Trivy fs scan (go.mod/go.sum, secrets, Dockerfile/IaC)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          skip-dirs: .infra
+          format: json
+          output: trivy-sca-results.json
+          exit-code: "0"   # the gate is applied by the next step
+
+      - name: Trivy — resumo + gate (Job Summary)
+        if: always()
+        run: |
+          python3 .infra/templates/ci/trivy_report.py trivy-sca-results.json \
+            --title "SCA (dependências, secrets, misconfig)" \
+            --fail-on "${{ inputs.trivy-fail-on }}" \
+            ${{ inputs.fail-on-vulnerabilities && ' ' || '--no-gate' }}
+
+      # govulncheck (Go team): tells apart vulnerabilities in functions the code
+      # actually calls from those only present in the dependency graph.
+      - name: govulncheck scan
+        if: always()
+        run: |
+          go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
+          # JSON mode exits 0 when vulnerabilities are found; non-zero = tool/compile error
+          if ! govulncheck -format json ./... > govulncheck-results.json; then
+            echo "::error title=govulncheck falhou::O código não compila ou os pacotes não carregam (veja o log)."
+            exit 1
+          fi
+
+      - name: govulncheck — resumo + gate (Job Summary)
+        if: always()
+        run: |
+          python3 .infra/templates/ci/govulncheck_report.py govulncheck-results.json \
+            ${{ inputs.fail-on-vulnerabilities && ' ' || '--no-gate' }}
+
+      - name: Publicar relatórios de SCA
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ inputs.service-name }}-sca-reports
+          path: |
+            trivy-sca-results.json
+            govulncheck-results.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # ══════════════════════════════════════════════════════════════
+  # JOB 4 — SAST (gosec): roda no próprio runner, sem servidor/token
+  # ══════════════════════════════════════════════════════════════
+  sast:
+    name: 🔐 4 · SAST (gosec)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout service repo
+        uses: actions/checkout@v4
+
+      - name: Checkout CI scripts (infra-hackhaton)
+        uses: actions/checkout@v4
+        with:
+          repository: Pos-Tech-DevOps-DCLT/infra-hackhaton
+          ref: ${{ inputs.infra-ref }}
+          path: .infra
+          sparse-checkout: templates/ci
+
+      - name: Configurar Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ inputs.go-version }}
+          cache-dependency-path: go.mod
+
+      - name: Resolver dependências
+        run: |
+          [ -f go.sum ] || go mod tidy
+          go mod download
+
+      - name: gosec scan
+        run: |
+          go install "github.com/securego/gosec/v2/cmd/gosec@${GOSEC_VERSION}"
+          # -no-fail: the gate is applied by the next step. Test files are skipped by default.
+          gosec -no-fail -exclude-dir=.infra -fmt=json -out=gosec-results.json ./...
+          gosec -no-fail -exclude-dir=.infra -fmt=text ./... || true
+
+      - name: Resumo + gate (Job Summary)
+        if: always()
+        run: |
+          python3 .infra/templates/ci/sast_report.py gosec-results.json --tool gosec \
+            --fail-on "${{ inputs.sast-fail-on }}" \
+            --min-confidence "${{ inputs.sast-min-confidence }}" \
+            ${{ inputs.fail-on-vulnerabilities && ' ' || '--no-gate' }}
+
+      - name: Publicar relatório do gosec
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ inputs.service-name }}-gosec-report
+          path: gosec-results.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # ══════════════════════════════════════════════════════════════
+  # JOB 5 — Docker build + scan da imagem (Trivy) + push ECR
+  # ══════════════════════════════════════════════════════════════
+  build:
+    name: 🐳 5 · Build, scan e push da imagem
+    runs-on: ubuntu-latest
+    needs: [test, lint, sca, sast]
+    permissions:
+      contents: read
+      id-token: write   # AWS OIDC
+    outputs:
+      image: ${{ steps.image.outputs.ref }}
+    steps:
+      # 1) The service's code: this is the build context
+      - name: Checkout service repo
+        uses: actions/checkout@v4
+        with:
+          path: app
+
+      # 2) The shared Dockerfile and CI scripts from infra-hackhaton (public repo)
+      - name: Checkout infra-hackhaton
+        uses: actions/checkout@v4
+        with:
+          repository: Pos-Tech-DevOps-DCLT/infra-hackhaton
+          ref: ${{ inputs.infra-ref }}
+          path: infra
+          sparse-checkout: templates
+
+      - name: Configure AWS credentials (OIDC)
+        if: inputs.deploy
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.aws-role-arn }}
+          aws-region: ${{ inputs.aws-region }}
+
+      - name: Login to ECR
+        if: inputs.deploy
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Image name
+        id: image
+        run: |
+          REPO="${{ steps.ecr.outputs.registry || 'local' }}/${{ inputs.ecr-prefix }}/${{ inputs.service-name }}"
+          echo "repo=$REPO" >> "$GITHUB_OUTPUT"
+          echo "ref=$REPO:${{ github.sha }}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Build into the local Docker daemon first: the image is only pushed
+      # after it passes the Trivy scan below.
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: app                                  # service code
+          file: infra/${{ inputs.dockerfile }}          # shared Dockerfile
+          build-args: |
+            GO_VERSION=${{ inputs.go-version }}
+            ${{ inputs.build-args }}
+          load: true
+          push: false
+          tags: |
+            ${{ steps.image.outputs.repo }}:${{ github.sha }}
+            ${{ steps.image.outputs.repo }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ inputs.service-name }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.service-name }}
+
+      # Also scans the Go binary itself (module versions + stdlib of the toolchain)
+      - name: Trivy image scan (binário Go + imagem distroless)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ steps.image.outputs.ref }}
+          scanners: vuln,secret
+          format: json
+          output: trivy-image-results.json
+          exit-code: "0"   # the gate is applied by the next step
+
+      - name: Resumo + gate (Job Summary)
+        run: |
+          python3 infra/templates/ci/trivy_report.py trivy-image-results.json \
+            --title "Scan da imagem ${{ inputs.service-name }}" \
+            --fail-on "${{ inputs.trivy-fail-on }}" \
+            ${{ inputs.fail-on-vulnerabilities && ' ' || '--no-gate' }}
+
+      - name: Publicar relatório do Trivy
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ inputs.service-name }}-trivy-image-report
+          path: trivy-image-results.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Push para o ECR
+        if: inputs.deploy
+        run: |
+          docker push --all-tags "${{ steps.image.outputs.repo }}"
+          echo "## 📦 Imagem publicada" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`${{ steps.image.outputs.ref }}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # ══════════════════════════════════════════════════════════════
+  # JOB 6 — GitOps: grava a tag nova em charts/<svc>/values.yaml
+  # (o ArgoCD sincroniza a partir da main do infra-hackhaton)
+  # ══════════════════════════════════════════════════════════════
+  update-manifest:
+    name: 🚀 6 · Atualizar GitOps (CD)
+    needs: build
+    if: inputs.deploy
+    runs-on: ubuntu-latest
+    # Serializes runs of the same service; races between different services
+    # are handled by the rebase-and-retry loop below.
+    concurrency:
+      group: gitops-bump-${{ inputs.service-name }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout infra-hackhaton (write)
+        uses: actions/checkout@v4
+        with:
+          repository: Pos-Tech-DevOps-DCLT/infra-hackhaton
+          ref: main
+          token: ${{ secrets.infra-token }}
+          path: infra
+
+      - name: Bump image tag in Helm values
+        working-directory: infra
+        env:
+          FILE: charts/${{ inputs.service-name }}/values.yaml
+          TAG: ${{ github.sha }}
+        run: |
+          # Only replaces the quoted value, keeping the inline comment
+          sed -i -E "s|^(  tag: )\"[^\"]*\"|\1\"${TAG}\"|" "$FILE"
+          grep -q "^  tag: \"${TAG}\"" "$FILE" || { echo "::error::image.tag not found in $FILE"; exit 1; }
+          git diff
+
+      - name: Commit and push (ArgoCD syncs from main)
+        working-directory: infra
+        run: |
+          if git diff --quiet; then echo "Tag already up to date"; exit 0; fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "deploy(${{ inputs.service-name }}): ${GITHUB_SHA::7}" \
+                     -m "Image: ${{ needs.build.outputs.image }}" \
+                     -m "Source: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}"
+          # Several services can push to infra main at the same time: rebase and retry.
+          # Back off BEFORE rebasing, so the push happens right after the fetch.
+          for i in 1 2 3 4 5; do
+            git push origin HEAD:main && exit 0
+            echo "Push rejected (attempt $i), waiting and rebasing"
+            sleep $((i * 3))
+            if ! git pull --rebase origin main; then
+              git rebase --abort || true
+              echo "::error::Rebase conflict on infra-hackhaton main (another commit touched the same file)"
+              exit 1
+            fi
+          done
+          echo "::error::Could not push to infra-hackhaton after 5 attempts"; exit 1
+
+      - name: Publicar resumo no Job Summary
+        if: success()
+        run: |
+          {
+            echo "## 🚀 CD — GitOps"
+            echo ""
+            echo "| Item | Valor |"
+            echo "|:---|:---|"
+            echo "| Serviço | \`${{ inputs.service-name }}\` |"
+            echo "| Arquivo | \`charts/${{ inputs.service-name }}/values.yaml\` |"
+            echo "| Imagem | \`${{ needs.build.outputs.image }}\` |"
+            echo ""
+            echo "O ArgoCD detecta o commit na \`main\` e sincroniza a nova versão no cluster."
+          } >> "$GITHUB_STEP_SUMMARY"
