@@ -1,0 +1,4 @@
+# Copie para terraform.tfvars (ignorado pelo Git) e ajuste.
+account_id          = 8588253
+notification_emails = ["plantao@exemplo.org"]
+# signal_loss_enabled = false   # enquanto a infra estiver pausada
