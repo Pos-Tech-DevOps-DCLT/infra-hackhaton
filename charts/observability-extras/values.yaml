@@ -4,3 +4,8 @@ slo:
   availabilityTarget: 0.999     # SLO 1: 99,9% das requisições sem 5xx (30d)
   latencyTarget: 0.99           # SLO 2: 99% das requisições < latencyThreshold (30d)
   latencyThresholdSeconds: 0.5
+
+# License key do New Relic (APM) para o OTel Collector — ver newrelic-externalsecret.yaml
+newrelic:
+  enabled: true
+  secretName: solidarytech/newrelic/license-key

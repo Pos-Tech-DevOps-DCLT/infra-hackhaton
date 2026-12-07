@@ -124,6 +124,113 @@ spec:
     automated: { prune: true, selfHeal: true }
     syncOptions: [CreateNamespace=true]
 ---
+# OTel Collector — recebe traces, métricas e logs dos 3 serviços (OTLP) e roteia:
+#   traces           -> New Relic (APM: Distributed Tracing, Service Map)
+#   metrics          -> Prometheus (:8889, ServiceMonitor) — base do dashboard SRE
+#   metrics/newrelic -> New Relic (golden metrics do APM; base do AIOps)
+#   logs             -> New Relic (logs correlacionados aos traces via trace_id)
+# O stdout dos containers continua indo para o Loki pelo promtail (loki-stack,
+# que não recebe OTLP), então não há log duplicado no Loki.
+# Modo deployment: um ponto central de recepção, sem depender de CPU livre em
+# cada nó (lição do DaemonSet na Fase 4).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: otel-collector, namespace: argocd }
+spec:
+  project: default
+  source:
+    repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+    chart: opentelemetry-collector
+    targetRevision: "0.174.0"
+    helm:
+      values: |
+        # Service estável usado pelos charts dos serviços:
+        #   http://otel-collector.monitoring.svc.cluster.local:4318
+        fullnameOverride: otel-collector
+        mode: deployment
+        replicaCount: 1
+        image:
+          repository: otel/opentelemetry-collector-contrib
+        resources:
+          requests: { cpu: 100m, memory: 200Mi }
+          limits: { memory: 512Mi }
+        # License key via ExternalSecret (charts/observability-extras). optional:
+        # sem o Secret o Collector sobe e o Prometheus segue funcionando; só o
+        # export para o New Relic falha (403).
+        extraEnvs:
+          - name: NEW_RELIC_LICENSE_KEY
+            valueFrom:
+              secretKeyRef: { name: newrelic-license, key: license-key, optional: true }
+        presets:
+          kubernetesAttributes: { enabled: true }
+        config:
+          receivers:
+            otlp:
+              protocols:
+                grpc: { endpoint: 0.0.0.0:4317 }
+                http: { endpoint: 0.0.0.0:4318 }
+          processors:
+            memory_limiter: { check_interval: 5s, limit_percentage: 80, spike_limit_percentage: 25 }
+            batch: { send_batch_size: 1024, timeout: 5s }
+            resource:
+              attributes:
+                - { key: k8s.cluster.name, value: solidarytech-prod-dr-eks, action: upsert }
+                - { key: cloud.region, value: us-west-2, action: upsert }
+            # New Relic espera métricas em delta; o Prometheus, cumulativas.
+            cumulativetodelta: {}
+          exporters:
+            debug: { verbosity: basic }
+            prometheus:
+              endpoint: 0.0.0.0:8889
+              resource_to_telemetry_conversion: { enabled: true }
+              metric_expiration: 5m
+            otlphttp/newrelic:
+              endpoint: https://otlp.nr-data.net
+              compression: gzip
+              headers:
+                api-key: ${env:NEW_RELIC_LICENSE_KEY}
+          service:
+            pipelines:
+              traces:
+                receivers: [otlp]
+                processors: [memory_limiter, k8sattributes, resource, batch]
+                exporters: [debug, otlphttp/newrelic]
+              metrics:
+                receivers: [otlp]
+                processors: [memory_limiter, k8sattributes, resource, batch]
+                exporters: [prometheus]
+              metrics/newrelic:
+                receivers: [otlp]
+                processors: [memory_limiter, k8sattributes, resource, cumulativetodelta, batch]
+                exporters: [otlphttp/newrelic]
+              logs:
+                receivers: [otlp]
+                processors: [memory_limiter, k8sattributes, resource, batch]
+                exporters: [otlphttp/newrelic]
+        ports:
+          metrics: { enabled: true }
+          prom-exporter: { enabled: true, containerPort: 8889, servicePort: 8889, protocol: TCP }
+          jaeger-compact: { enabled: false }
+          jaeger-thrift: { enabled: false }
+          jaeger-grpc: { enabled: false }
+          zipkin: { enabled: false }
+        serviceMonitor:
+          enabled: true
+          metricsEndpoints:
+            - port: metrics
+            - port: prom-exporter
+              interval: 15s
+              honorLabels: true
+          # O Prometheus rotularia as métricas das apps com o namespace/pod do
+          # Collector; sobrescreve com os do serviço de origem.
+          metricRelabelings:
+            - { sourceLabels: [k8s_namespace_name], regex: (.+), targetLabel: namespace, replacement: $1, action: replace }
+            - { sourceLabels: [k8s_pod_name], regex: (.+), targetLabel: pod, replacement: $1, action: replace }
+  destination: { server: https://kubernetes.default.svc, namespace: monitoring }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: { name: observability-extras, namespace: argocd }

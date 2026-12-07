@@ -89,4 +89,4 @@ kubectl apply -f argocd/applications-primary.yaml    # única aplicação manual
 ```
 Os repos `*-service-hackhaton` são cópias do código original; Dockerfile e pipeline (build → ECR → commit da tag em `charts/<svc>/values.yaml`) ficam com outro membro do grupo. O role OIDC do CI já é criado pelo Terraform (`github_ci_role_arn`).
 Dashboard SRE: Grafana → *SRE — SLOs do donation-service (Error Budget)*. SLI/SLO/SLA, error budget e MTTR: [docs/SRE.md](docs/SRE.md). Ciclo de vida de incidentes: [docs/ITSM.md](docs/ITSM.md). Rightsizing: [docs/RIGHTSIZING.md](docs/RIGHTSIZING.md).
-APM (Datadog/New Relic) e AIOps (Watchdog/Applied Intelligence): a instalação do agente depende de chave do APM e ficou fora desta entrega.
+APM: OpenTelemetry Collector → New Relic (traces, métricas e logs) — setup da license key e validação em [docs/APM.md](docs/APM.md). AIOps (New Relic Applied Intelligence, via Terraform): [docs/AIOPS.md](docs/AIOPS.md).
