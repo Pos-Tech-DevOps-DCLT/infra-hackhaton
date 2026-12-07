@@ -88,5 +88,5 @@ kubectl apply -f argocd/applications-primary.yaml    # única aplicação manual
 # DR: bootstrap-cluster.sh dr  +  kubectl apply -f argocd/applications-dr.yaml
 ```
 Os repos `*-service-hackhaton` são cópias do código original; Dockerfile e pipeline (build → ECR → commit da tag em `charts/<svc>/values.yaml`) ficam com outro membro do grupo. O role OIDC do CI já é criado pelo Terraform (`github_ci_role_arn`).
-Dashboard SRE: Grafana → *SRE — SLOs do donation-service (Error Budget)*. Rightsizing: [docs/RIGHTSIZING.md](docs/RIGHTSIZING.md).
+Dashboard SRE: Grafana → *SRE — SLOs do donation-service (Error Budget)*. SLI/SLO/SLA, error budget e MTTR: [docs/SRE.md](docs/SRE.md). Ciclo de vida de incidentes: [docs/ITSM.md](docs/ITSM.md). Rightsizing: [docs/RIGHTSIZING.md](docs/RIGHTSIZING.md).
 APM (Datadog/New Relic) e AIOps (Watchdog/Applied Intelligence): a instalação do agente depende de chave do APM e ficou fora desta entrega.
