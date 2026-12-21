@@ -3,7 +3,7 @@ containerPort: 8083
 replicaCount: 2
 image:
   repository: 065607958536.dkr.ecr.us-east-2.amazonaws.com/solidarytech-prod/volunteer-service
-  tag: "5df471dac04c3145470f2cd8277df4fec534dfe6"   # atualizado pelo pipeline do repo volunteer-service-hackhaton
+  tag: "217b1bbecb3555d4f5923d19c0c7fbb8cc38ee59"   # atualizado pelo pipeline do repo volunteer-service-hackhaton
   pullPolicy: IfNotPresent
 config:
   AWS_REGION: us-east-2
