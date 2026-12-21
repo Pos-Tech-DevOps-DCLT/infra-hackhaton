@@ -200,3 +200,9 @@ variable "dns_failover" {
   })
   default = null
 }
+
+variable "rds_backup_retention_days" {
+  description = "Dias de backup do RDS. Free plan da AWS limita (use 1); em produção real: 7+"
+  type        = number
+  default     = 7
+}

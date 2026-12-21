@@ -4,7 +4,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 tf() { terraform -chdir="$ROOT/terraform" output -json "$1"; }
-P="$(tf primary)"; D="$(tf dr)"; DATA="$(tf data)"
+P="$(tf primary)"; D="$(tf dr 2>/dev/null || echo "{}")"; DATA="$(tf data)"
 ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
 
 sub() { # arquivo chave valor

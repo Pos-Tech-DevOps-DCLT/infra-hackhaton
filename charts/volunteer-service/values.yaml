@@ -2,7 +2,7 @@ namespace: volunteer-service
 containerPort: 8083
 replicaCount: 2
 image:
-  repository: ACCOUNT_ID.dkr.ecr.us-east-2.amazonaws.com/solidarytech-prod/volunteer-service
+  repository: 065607958536.dkr.ecr.us-east-2.amazonaws.com/solidarytech-prod/volunteer-service
   tag: "latest"   # atualizado pelo pipeline do repo volunteer-service-hackhaton
   pullPolicy: IfNotPresent
 config:
@@ -12,7 +12,7 @@ otel:
   endpoint: "http://otel-collector.monitoring.svc.cluster.local:4318"
 serviceAccount:   # IRSA: role volunteer_service_role_arn (DynamoDB)
   annotations:
-    eks.amazonaws.com/role-arn: VOLUNTEER_ROLE_ARN
+    eks.amazonaws.com/role-arn: arn:aws:iam::065607958536:role/solidarytech-prod-volunteer-service
 externalSecret:
   enabled: false  # sem PostgreSQL
 resources:

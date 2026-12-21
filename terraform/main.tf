@@ -52,6 +52,7 @@ module "rds" {
   engine_version             = var.rds_engine_version
   instance_class             = var.rds_instance_class
   multi_az                   = var.rds_multi_az
+  backup_retention_period    = var.rds_backup_retention_days
   dr_region                  = var.enable_dr ? var.dr_region : ""
   dr_host                    = var.enable_dr ? module.rds_replica[0].address : ""
 }
