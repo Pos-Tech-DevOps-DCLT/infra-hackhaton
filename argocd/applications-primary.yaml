@@ -90,6 +90,8 @@ spec:
               requests: { cpu: 200m, memory: 700Mi }
               limits: { memory: 1500Mi }
         grafana:
+          # Senha fixa vinda de um Secret criado fora do Git (kubectl -n monitoring get secret grafana-admin)
+          admin: { existingSecret: grafana-admin, userKey: admin-user, passwordKey: admin-password }
           sidecar: { dashboards: { enabled: true, label: grafana_dashboard } }
           service:
             type: LoadBalancer
