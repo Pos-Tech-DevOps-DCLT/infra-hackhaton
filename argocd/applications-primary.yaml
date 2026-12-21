@@ -91,10 +91,6 @@ spec:
               limits: { memory: 1500Mi }
         grafana:
           sidecar: { dashboards: { enabled: true, label: grafana_dashboard } }
-          additionalDataSources:
-            - name: Loki
-              type: loki
-              url: http://loki.monitoring.svc.cluster.local:3100
         alertmanager:
           alertmanagerSpec: { resources: { requests: { cpu: 10m, memory: 64Mi } } }
   destination: { server: https://kubernetes.default.svc, namespace: monitoring }
@@ -114,7 +110,8 @@ spec:
     helm:
       values: |
         loki:
-          persistence: { enabled: true, size: 10Gi }
+          persistence: { enabled: true, size: 10Gi, storageClassName: gp2 }
+          isDefault: false
         promtail: { enabled: true }
         grafana: { enabled: false }
   destination: { server: https://kubernetes.default.svc, namespace: monitoring }
