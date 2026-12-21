@@ -91,6 +91,10 @@ spec:
               limits: { memory: 1500Mi }
         grafana:
           sidecar: { dashboards: { enabled: true, label: grafana_dashboard } }
+          service:
+            type: LoadBalancer
+            annotations:
+              service.beta.kubernetes.io/aws-load-balancer-type: nlb
         alertmanager:
           alertmanagerSpec: { resources: { requests: { cpu: 10m, memory: 64Mi } } }
   destination: { server: https://kubernetes.default.svc, namespace: monitoring }
