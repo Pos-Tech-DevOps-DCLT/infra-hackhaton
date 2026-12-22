@@ -100,8 +100,8 @@ mitigação e fim, que alimentam o cálculo do MTTR ([SRE.md](SRE.md#5-como-a-st
 Obrigatório para SEV1, SEV2 e todo incidente que consuma mais de 10% do error
 budget. Foca no **processo e no sistema**, nunca em culpados. Prazo: 5 dias úteis.
 
-Os post-mortems ficam em [`docs/postmortems/`](postmortems/). Exemplo real:
-[22/12 — latência do `GET /donations`](postmortems/2026-12-22-latencia-get-donations.md).
+Os post-mortems ficam em [`docs/postmortems/`](postmortems/). Exemplos:
+[22/12 — latência do `GET /donations`](postmortems/2026-12-22-latencia-get-donations.md) e [22/12 — teste: donation-service fora](postmortems/2026-12-22-teste-donation-service-fora.md).
 
 ```markdown
 # Post-mortem — <título> (<data>)
