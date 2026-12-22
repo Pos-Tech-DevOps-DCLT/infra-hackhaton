@@ -123,11 +123,17 @@ Cenário: um deploy introduz erro 5xx em 20% das doações.
 
 ### Medições reais
 
-| Incidente | Detectar (MTTD) | Investigar | Recuperar | **MTTR** | Fonte da detecção |
+| Incidente | Detectar (MTTD) | Reconhecer (MTTA) | Investigar + recuperar | **MTTR** | Fonte da detecção |
 |---|---|---|---|---|---|
-| [22/12 — latência do `GET /donations`](postmortems/2026-12-22-latencia-get-donations.md) (SEV2) | ~11 min | ~2 min | ~4 min | **~17 min** | Dashboard SRE (SLO 2 em 92,6%) |
+| [22/12 — latência do `GET /donations`](postmortems/2026-12-22-latencia-get-donations.md) (SEV2, real) | ~11 min | — | ~6 min | **~17 min** | Dashboard SRE (SLO 2 em 92,6%) |
+| [22/12 — teste: donation-service fora](postmortems/2026-12-22-teste-donation-service-fora.md) (SEV1, game day) | **1m47s** (Prometheus) · 12m14s (New Relic) | ~64 min | ~5,5 min | **1h22m** | `DonationServiceDown` / Issue CRITICAL do AIOps + e-mail |
 
-O primeiro incidente real ficou dentro da meta de MTTR (≤ 25 min), mas a detecção
-foi humana, não por alerta. O alerta de 1 h com `for: 10m` disparou depois da
-recuperação, e o APM não viu a lentidão, porque o span termina antes de a resposta
-ser transferida. As ações corretivas estão no post-mortem.
+**Leitura dos números:**
+- **Detectar está dentro da meta** (≤ 3 min): o Prometheus pegou a queda total em
+  1m47s, e o AIOps abriu Issue com e-mail em 12 min.
+- **Reconhecer é o gargalo.** No teste, ~78% do MTTR (64 de 82 min) foi espera entre o alerta e alguém
+  agir. O Alertmanager está com receiver nulo e o New Relic notifica só por e-mail.
+- **Investigar + recuperar ficou dentro da meta** (≤ 15 min), mesmo com uma primeira
+  mitigação errada (o ArgoCD não restaura réplicas gerenciadas pelo HPA).
+- Sem o tempo de reconhecimento, o MTTR do teste seria de **~18 min**, abaixo da meta
+  de 25 min. As ações corretivas (canal de plantão e runbook) atacam justamente isso.
