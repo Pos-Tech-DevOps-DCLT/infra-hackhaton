@@ -26,7 +26,7 @@ Antes da primeira medição, os valores em `charts/*/values.yaml` foram calibrad
 
 | Serviço | Runtime | requests (cpu/mem) | limits (cpu/mem) | HPA |
 |---|---|---|---|---|
-| ngo-service | Flask + gunicorn | 50m / 128Mi | 300m / 256Mi | 2–4 @70% CPU |
+| ong-service | Flask + gunicorn | 50m / 128Mi | 300m / 256Mi | 2–4 @70% CPU |
 | donation-service | Go (hot path) | 100m / 64Mi | 500m / 192Mi | 2–10 @60% CPU |
 | volunteer-service | Flask + boto3 | 50m / 128Mi | 300m / 256Mi | 2–4 @70% CPU |
 
