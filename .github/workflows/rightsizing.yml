@@ -39,10 +39,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Verificar configuração
+        env:
+          ROLE_ARN: ${{ secrets.RIGHTSIZING_ROLE_ARN }}
+        run: |
+          if [ -z "$ROLE_ARN" ]; then
+            echo "::error title=RIGHTSIZING_ROLE_ARN não definida::Crie o secret RIGHTSIZING_ROLE_ARN (org ou repo) em Settings → Secrets and variables → Actions com o output rightsizing_role_arn do Terraform. Ver docs/RIGHTSIZING.md."
+            exit 1
+          fi
+
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.RIGHTSIZING_ROLE_ARN }}   # terraform output -> rightsizing_role_arn
+          role-to-assume: ${{ secrets.RIGHTSIZING_ROLE_ARN }}   # terraform output -> rightsizing_role_arn
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Acesso ao cluster (somente leitura do Prometheus)
