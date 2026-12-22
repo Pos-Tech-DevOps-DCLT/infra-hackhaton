@@ -1,0 +1,111 @@
+name: Rightsizing (FinOps)
+
+on:
+  schedule:
+    - cron: "0 12 * * 1"   # segundas, 09:00 BRT
+  workflow_dispatch:
+    inputs:
+      window:
+        description: Janela de análise (PromQL), ex. 7d, 3d, 24h
+        default: 7d
+      min-hours:
+        description: Mínimo de horas de dados por serviço para recomendar
+        default: "24"
+      open-pr:
+        description: Abrir PR com os ajustes (false = só relatório)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write        # push da branch rightsizing/auto
+  pull-requests: write   # abrir/atualizar o PR
+  id-token: write        # AWS OIDC
+
+concurrency:
+  group: rightsizing
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-2
+  CLUSTER_NAME: solidarytech-prod-eks
+  # Prometheus do kube-prometheus-stack, acessado pelo proxy da API do Kubernetes
+  PROM_URL: http://127.0.0.1:8001/api/v1/namespaces/monitoring/services/http:kube-prometheus-stack-prometheus:9090/proxy
+  BRANCH: rightsizing/auto
+
+jobs:
+  rightsizing:
+    name: 📐 Analisar métricas e propor requests/limits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.RIGHTSIZING_ROLE_ARN }}   # terraform output -> rightsizing_role_arn
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Acesso ao cluster (somente leitura do Prometheus)
+        run: |
+          aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
+          kubectl proxy --port=8001 >/tmp/kubectl-proxy.log 2>&1 &
+          for _ in $(seq 1 30); do
+            curl -sf "$PROM_URL/-/ready" >/dev/null && exit 0
+            sleep 2
+          done
+          echo "::error::Prometheus não respondeu pelo proxy da API"; cat /tmp/kubectl-proxy.log; exit 1
+
+      - name: Calcular recomendações
+        env:
+          WINDOW: ${{ inputs.window || '7d' }}
+          MIN_HOURS: ${{ inputs.min-hours || '24' }}
+        run: |
+          python3 scripts/rightsizing.py \
+            --prometheus-url "$PROM_URL" \
+            --window "$WINDOW" \
+            --min-hours "$MIN_HOURS" \
+            --write \
+            --report rightsizing-report.md
+          cat rightsizing-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Abrir/atualizar PR (GitOps)
+        if: github.event_name == 'schedule' || inputs.open-pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WINDOW: ${{ inputs.window || '7d' }}
+        run: |
+          if git diff --quiet -- charts; then
+            echo "Nenhum ajuste acima do limiar; nada a propor." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add charts/*/values.yaml
+          git commit -m "chore(rightsizing): ajusta requests/limits pelo uso real (janela $WINDOW)"
+          git push --force origin "$BRANCH"
+
+          {
+            cat rightsizing-report.md
+            echo
+            echo "---"
+            echo "Gerado por [rightsizing.yml](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}). "
+            echo "Após o merge o ArgoCD aplica os novos valores. Registre o antes/depois em docs/RIGHTSIZING.md."
+          } > pr-body.md
+
+          if gh pr view "$BRANCH" --json state -q .state 2>/dev/null | grep -q OPEN; then
+            gh pr edit "$BRANCH" --body-file pr-body.md
+          else
+            gh pr create --base main --head "$BRANCH" \
+              --title "📐 Rightsizing: ajuste de requests/limits pelo uso real" \
+              --body-file pr-body.md
+          fi
+
+      - name: Publicar relatório
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rightsizing-report
+          path: rightsizing-report.md
+          if-no-files-found: ignore
+          retention-days: 90

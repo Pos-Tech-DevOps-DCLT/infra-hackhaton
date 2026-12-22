@@ -1,0 +1,29 @@
+{{- if .Values.rightsizing.enabled }}
+# Rightsizing (FinOps): o workflow .github/workflows/rightsizing.yml entra no
+# cluster com a role OIDC <prefix>-github-rightsizing (EKS access entry ->
+# grupo abaixo) e só consegue fazer GET via proxy nos Services deste namespace
+# (Prometheus). Nada de leitura de Secrets, nem escrita.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: rightsizing-prometheus-reader
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["services/proxy"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: rightsizing-prometheus-reader
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: rightsizing-prometheus-reader
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: {{ .Values.rightsizing.k8sGroup }}
+{{- end }}

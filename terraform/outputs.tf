@@ -32,12 +32,13 @@ output "dr" {
 output "data" {
   description = "Dados compartilhados"
   value = {
-    rds_instance_id     = module.rds.instance_id
-    rds_address         = module.rds.address
-    rds_secret_arn      = module.rds.secret_arn
-    dynamodb_table_name = module.dynamodb.table_name
-    ecr_repository_urls = module.ecr.repository_urls
-    github_ci_role_arn  = module.github_oidc.role_arn
+    rds_instance_id      = module.rds.instance_id
+    rds_address          = module.rds.address
+    rds_secret_arn       = module.rds.secret_arn
+    dynamodb_table_name  = module.dynamodb.table_name
+    ecr_repository_urls  = module.ecr.repository_urls
+    github_ci_role_arn   = module.github_oidc.role_arn
+    rightsizing_role_arn = module.github_oidc.rightsizing_role_arn
   }
 }
 

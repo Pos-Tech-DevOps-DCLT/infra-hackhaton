@@ -126,6 +126,7 @@ module "github_oidc" {
   repositories         = var.github_ci_repositories
   ecr_repository_arns  = module.ecr.repository_arns
   create_oidc_provider = var.create_github_oidc_provider
+  cluster_name         = module.primary.cluster_name
 }
 
 # Helm/GitOps (metrics-server, ingress-nginx, external-secrets, ArgoCD, stack de

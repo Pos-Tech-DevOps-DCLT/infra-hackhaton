@@ -9,3 +9,8 @@ slo:
 newrelic:
   enabled: true
   secretName: solidarytech/newrelic/license-key
+
+# Rightsizing automático (.github/workflows/rightsizing.yml) — ver docs/RIGHTSIZING.md
+rightsizing:
+  enabled: true
+  k8sGroup: rightsizing-readers   # = var.rightsizing_k8s_group (terraform/modules/github_oidc)
