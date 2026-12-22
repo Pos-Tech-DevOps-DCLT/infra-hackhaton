@@ -121,5 +121,13 @@ Cenário: um deploy introduz erro 5xx em 20% das doações.
 | Recuperar | ? | ≤ 5 min (`git revert` → ArgoCD sincroniza) |
 | **MTTR** | **horas** | **≤ 25 min** |
 
-Os tempos reais devem ser medidos no teste de incidente e registrados aqui e no
-relatório.
+### Medições reais
+
+| Incidente | Detectar (MTTD) | Investigar | Recuperar | **MTTR** | Fonte da detecção |
+|---|---|---|---|---|---|
+| [22/12 — latência do `GET /donations`](postmortems/2026-12-22-latencia-get-donations.md) (SEV2) | ~11 min | ~2 min | ~4 min | **~17 min** | Dashboard SRE (SLO 2 em 92,6%) |
+
+O primeiro incidente real ficou dentro da meta de MTTR (≤ 25 min), mas a detecção
+foi humana, não por alerta. O alerta de 1 h com `for: 10m` disparou depois da
+recuperação, e o APM não viu a lentidão, porque o span termina antes de a resposta
+ser transferida. As ações corretivas estão no post-mortem.
