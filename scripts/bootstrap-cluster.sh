@@ -23,8 +23,11 @@ helm repo update
 # Rightsizing precisa de métricas: metrics-server (kubectl top / HPA)
 helm upgrade --install metrics-server metrics-server/metrics-server -n kube-system
 
+# metrics-per-undefined-host: os Ingress não declaram host (acesso pelo DNS do NLB). Sem a flag,
+# o controller (>= v1.10) descarta as métricas dessas requisições e os SLIs do donation-service ficam vazios.
 helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx -n ingress-nginx --create-namespace \
   --set controller.service.type=LoadBalancer --set controller.metrics.enabled=true \
+  --set-string controller.extraArgs.metrics-per-undefined-host=true \
   --set controller.service.annotations."service\.beta\.kubernetes\.io/aws-load-balancer-type"=nlb
 
 helm upgrade --install cluster-autoscaler autoscaler/cluster-autoscaler -n kube-system \
