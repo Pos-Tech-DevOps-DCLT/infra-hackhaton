@@ -15,7 +15,7 @@ externalSecret:
   secretName: solidarytech/rds/postgres
   property: ngo_database_url
 resources:        # Rightsizing: serviço leve (Flask + gunicorn)
-  requests: { cpu: 50m, memory: 128Mi }
+  requests: { cpu: 25m, memory: 128Mi }
   limits: { cpu: 300m, memory: 256Mi }
 autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 4, targetCPU: 70 }
 pdbMinAvailable: 1

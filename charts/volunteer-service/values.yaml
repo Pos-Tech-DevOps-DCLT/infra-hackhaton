@@ -16,7 +16,7 @@ serviceAccount:   # IRSA: role volunteer_service_role_arn (DynamoDB)
 externalSecret:
   enabled: false  # sem PostgreSQL
 resources:
-  requests: { cpu: 50m, memory: 128Mi }
+  requests: { cpu: 25m, memory: 152Mi }
   limits: { cpu: 300m, memory: 256Mi }
 autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 4, targetCPU: 70 }
 pdbMinAvailable: 1

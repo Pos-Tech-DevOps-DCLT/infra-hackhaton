@@ -30,6 +30,16 @@ Antes da primeira medição, os valores em `charts/*/values.yaml` foram calibrad
 | donation-service | Go (hot path) | 100m / 64Mi | 500m / 192Mi | 2–10 @60% CPU |
 | volunteer-service | Flask + boto3 | 50m / 128Mi | 300m / 256Mi | 2–4 @70% CPU |
 
+### Primeiro ajuste aplicado (22/12/2026)
+
+Com 24 horas de métricas, os requests foram ajustados em `charts/*/values.yaml`. Os limits não mudaram.
+
+| Serviço | Uso P90 (cpu/mem) | requests antes | requests depois | Motivo |
+|---|---|---|---|---|
+| ong-service | 1m / 100Mi | 50m / 128Mi | 25m / 128Mi | CPU reservada sem uso; a memória já estava adequada |
+| volunteer-service | 2m / 126Mi | 50m / 128Mi | 25m / 152Mi | CPU reservada sem uso; memória quase no limite da reserva |
+| donation-service | <1m / 13Mi | 100m / 64Mi | sem mudança | Caminho crítico: aguarda medição com tráfego representativo |
+
 ---
 
 ## 2. As peças
